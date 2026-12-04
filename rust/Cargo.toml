@@ -1,0 +1,20 @@
+[package]
+name = "netlistio-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native SPICE ingestion engine for NetlistIO"
+publish = false
+
+[lib]
+name = "netlistio_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hashbrown = "0.15"
+pyo3 = { version = "0.25", features = ["abi3-py311"] }
+rayon = "1.10"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

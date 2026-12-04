@@ -38,6 +38,8 @@ htmlcov/
 Thumbs.db
 
 # --- Project Specific (NetlistIO) ---
+rust/target/
+benchmarks/synthesized/work/
 # Ignore massive downloaded test sets (Symbench, BeGAN, etc.)
 tests/data/*
 !tests/data/synthetic/
