@@ -35,11 +35,18 @@ RUN poetry install --no-root --no-interaction --without dev \
 
 FROM dependencies AS development
 ARG WORKDIR
+# Rust toolchain for building the optional native engine (rust/).
+ENV RUSTUP_HOME=/opt/rustup \
+    CARGO_HOME=/opt/cargo
+ENV PATH="$CARGO_HOME/bin:$PATH"
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy,rustfmt --no-modify-path \
+    && chmod -R a+rwX "$RUSTUP_HOME" "$CARGO_HOME"
 # Pass e.g. "--with extra-group" from devcontainer.json build args.
 # Empty string (the default) installs the default dev group.
 ARG POETRY_EXTRA_ARGS=""
 COPY . .
 RUN poetry install --no-interaction ${POETRY_EXTRA_ARGS} \
+    && poetry run pip install "maturin>=1.5,<2" \
     && chown -R vscode:vscode ${WORKDIR} /opt/poetry-venvs
 USER vscode
 

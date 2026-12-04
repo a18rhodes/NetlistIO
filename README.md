@@ -71,6 +71,25 @@ cg = CircuitGraph.from_macro(netlist.macros["my_ota"])
 data = cg.to_pyg()   # torch_geometric.data.HeteroData
 ```
 
+### Native engine (experimental)
+
+`rust/` holds an optional Rust implementation of the scanner, parser and linker (`netlistio-core`). It produces the same linked result as `SpiceReader` while keeping data in a columnar store, which is much faster and smaller on large netlists. Build it into the current environment with:
+
+```bash
+poetry run pip install maturin
+poetry run maturin develop --release -m rust/Cargo.toml
+```
+
+```python
+from netlistio.ingestor.native import NativeSpiceReader
+
+netlist = NativeSpiceReader().read("path/to/top.sp")       # same SpiceNetlist as SpiceReader
+view = NativeSpiceReader().read_view("path/to/top.sp")     # stays in the native store
+print(view.macros["my_ota"].instances[0].nets)
+```
+
+`read_view` returns lightweight views (`Netlist`, `Macro`, `Instance`) over the store; `materialize()` converts them to the regular object model when downstream code needs it. Benchmarks against synthesized SKY130 netlists live in [benchmarks/synthesized](benchmarks/synthesized/README.md).
+
 ### CLI
 
 ```bash
