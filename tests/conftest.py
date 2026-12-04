@@ -61,3 +61,34 @@ def _patch_plt_show(monkeypatch):
         monkeypatch.setattr(plt, "show", lambda: None)
     except ImportError:
         pass
+
+
+def _canonical_instance(inst) -> tuple:
+    definition = inst.definition.name if inst.definition is not None else None
+    nets = tuple((net, port.name if port else None) for net, port in inst.nets)
+    return (
+        inst.name,
+        type(inst.definition).__name__,
+        definition,
+        inst.definition_name,
+        nets,
+        sorted(inst.params.items()),
+    )
+
+
+@pytest.fixture
+def canonical():
+    """Reduces a linked netlist to comparable plain data, for cross-engine parity checks."""
+
+    def _canonical(netlist) -> dict:
+        return {
+            "name": netlist.name,
+            "macros": {
+                name: ([p.name for p in m.ports], [_canonical_instance(i) for i in m.instances])
+                for name, m in netlist.macros.items()
+            },
+            "top": [_canonical_instance(i) for i in netlist.top_instances],
+            "primitives": sorted(netlist.primitives),
+        }
+
+    return _canonical

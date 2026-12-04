@@ -5,12 +5,14 @@ Provides efficient parsing of SPICE and other EDA netlist formats
 with support for multi-worker parallel processing.
 """
 
+from netlistio.ingestor.native import NativeSpiceReader
 from netlistio.ingestor.reader import NetlistReader, SpiceReader
 from netlistio.models.format import NetlistFormat
 from netlistio.models.generic import Cell, Instance, Macro, Netlist, Port, Primitive
 from netlistio.models.spice import SpiceNetlist
 
 __all__ = [
+    "NativeSpiceReader",
     "NetlistReader",
     "SpiceReader",
     "NetlistFormat",
