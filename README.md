@@ -73,7 +73,7 @@ data = cg.to_pyg()   # torch_geometric.data.HeteroData
 
 ### Native engine (experimental)
 
-`rust/` holds an optional Rust implementation of the scanner, parser and linker (`netlistio-core`). It produces the same linked result as `SpiceReader` while keeping data in a columnar store, which is much faster and smaller on large netlists. Build it into the current environment with:
+`rust/` holds an optional Rust implementation of the scanner, parser and linker (`netlistio-core`). It produces the same linked result as `SpiceReader` while keeping data in a columnar store, which is much faster and smaller on large netlists. It supports Linux and macOS. Build it into the current environment with:
 
 ```bash
 poetry run pip install maturin
