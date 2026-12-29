@@ -1,7 +1,8 @@
 //! Include-graph traversal and chunk merging into the global store.
 
-use crate::columns::{InstCols, Kind, ModelCols, Span};
+use crate::columns::{check_ids, InstCols, Kind, ModelCols, Rows, Slots};
 use crate::interner::Interner;
+use crate::link::FORMAL_PORTS;
 use crate::parse::{parse_region, Chunk, Directive};
 use crate::scan::{find_section, scan, Region};
 use rayon::prelude::*;
@@ -14,16 +15,20 @@ use std::path::{Path, PathBuf};
 
 const MERGE_BATCH: usize = 256;
 
+/// Ids inside a chunk are ``u32`` and every id consumes at least one input byte,
+/// so a region of this size cannot exhaust them.
+const MAX_REGION_BYTES: u64 = u32::MAX as u64;
+
 pub struct MacroDef {
     pub name: u32,
-    pub ports: Span,
-    pub insts: Span,
-    pub models: Span,
+    pub ports: Slots,
+    pub insts: Rows,
+    pub models: Rows,
 }
 
 pub enum CellRef {
     Macro(u32),
-    Globals { insts: Span, models: Span },
+    Globals { insts: Rows, models: Rows },
 }
 
 #[derive(Default, Debug)]
@@ -52,9 +57,13 @@ pub struct Store {
 
 impl Store {
     fn new(name: String) -> Self {
+        let mut names = Interner::default();
+        for port in FORMAL_PORTS {
+            names.intern(port);
+        }
         Store {
             name,
-            names: Interner::default(),
+            names,
             insts: InstCols::new(),
             models: ModelCols::default(),
             macros: Vec::new(),
@@ -82,7 +91,15 @@ impl Store {
             + self.top_insts.capacity() * 4
     }
 
-    fn merge(&mut self, chunk: Chunk, continues: bool) {
+    fn check_capacity(&self, chunk: &Chunk) -> io::Result<()> {
+        check_ids("names", self.names.len(), chunk.names.len())?;
+        check_ids("instances", self.insts.name.len(), chunk.insts.name.len())?;
+        check_ids("models", self.models.name.len(), chunk.models.name.len())?;
+        check_ids("subcircuits", self.macros.len(), 1)
+    }
+
+    fn merge(&mut self, chunk: Chunk, continues: bool) -> io::Result<()> {
+        self.check_capacity(&chunk)?;
         let table: Vec<u32> = (0..chunk.names.len() as u32)
             .map(|i| self.names.intern(chunk.names.resolve(i)))
             .collect();
@@ -96,16 +113,17 @@ impl Store {
                 self.place_macro(def, continues);
             }
         }
+        Ok(())
     }
 
-    fn macro_def(&mut self, name: u32, ports: &[u32], table: &[u32], insts: Span, models: Span) -> MacroDef {
-        let start = self.macro_ports.len() as u32;
+    fn macro_def(&mut self, name: u32, ports: &[u32], table: &[u32], insts: Rows, models: Rows) -> MacroDef {
+        let start = self.macro_ports.len() as u64;
         self.macro_ports.extend(ports.iter().map(|&p| table[p as usize]));
         MacroDef {
             name,
-            ports: Span {
+            ports: Slots {
                 start,
-                end: self.macro_ports.len() as u32,
+                end: self.macro_ports.len() as u64,
             },
             insts,
             models,
@@ -113,7 +131,7 @@ impl Store {
     }
 
     /// Appends a continuation piece's contents to the cell opened by the previous piece.
-    fn extend_last(&mut self, insts: Span, models: Span) {
+    fn extend_last(&mut self, insts: Rows, models: Rows) {
         match self.cells.last_mut() {
             Some(CellRef::Macro(m)) => {
                 let def = &mut self.macros[*m as usize];
@@ -171,7 +189,12 @@ struct Compiler<'a> {
 }
 
 fn read_region(path: &Path, region: Region) -> io::Result<Chunk> {
-    let mut buf = vec![0u8; (region.end - region.start) as usize];
+    let len = region.end - region.start;
+    if len > MAX_REGION_BYTES {
+        let message = format!("{}: region of {len} bytes exceeds {MAX_REGION_BYTES}", path.display());
+        return Err(io::Error::other(message));
+    }
+    let mut buf = vec![0u8; len as usize];
     File::open(path)?.read_exact_at(&mut buf, region.start)?;
     Ok(parse_region(&buf, region.start == 0))
 }
@@ -200,7 +223,7 @@ impl Compiler<'_> {
             for (chunk, region) in chunks.into_iter().zip(batch) {
                 let (mut chunk, continues) = (chunk?, region.continues);
                 dedupe_into(&mut includes, std::mem::take(&mut chunk.includes));
-                self.store.merge(chunk, continues);
+                self.store.merge(chunk, continues)?;
             }
         }
         Ok(includes)

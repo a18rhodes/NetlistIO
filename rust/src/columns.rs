@@ -1,6 +1,7 @@
 //! Columnar storage for instances and models, shared by chunks and the store.
 
 use crate::interner::NONE;
+use std::io;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,20 +69,37 @@ impl Kind {
     }
 }
 
+/// Half-open index range.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Span {
-    pub start: u32,
-    pub end: u32,
+pub struct Span<T> {
+    pub start: T,
+    pub end: T,
 }
 
-impl Span {
-    pub fn iter(self) -> std::ops::Range<u32> {
+/// Range of row ids (instances, models).
+pub type Rows = Span<u32>;
+
+/// Range of positions in a column with several entries per row (nets, params, ports).
+pub type Slots = Span<u64>;
+
+impl<T: Copy + Into<u64>> Span<T> {
+    pub fn iter(self) -> std::ops::Range<T> {
         self.start..self.end
     }
 
     pub fn len(self) -> usize {
-        (self.end - self.start) as usize
+        (self.end.into() - self.start.into()) as usize
     }
+}
+
+/// Fails when adding ``added`` rows to ``used`` would exhaust the ``u32`` id space.
+pub fn check_ids(what: &str, used: usize, added: usize) -> io::Result<()> {
+    if used + added <= NONE as usize {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "netlist too large: more than {NONE} {what} in one store"
+    )))
 }
 
 fn remap(id: u32, table: &[u32]) -> u32 {
@@ -92,13 +110,13 @@ fn remap(id: u32, table: &[u32]) -> u32 {
     }
 }
 
-fn extend_offsets(dst: &mut Vec<u32>, src: &[u32], base: u32) {
+fn extend_offsets(dst: &mut Vec<u64>, src: &[u64], base: u64) {
     dst.extend(src[1..].iter().map(|o| o + base));
 }
 
 /// Key/value pairs addressed by a per-row offset column.
 pub struct Params {
-    pub off: Vec<u32>,
+    pub off: Vec<u64>,
     pub key: Vec<u32>,
     pub val: Vec<u32>,
 }
@@ -115,18 +133,18 @@ impl Default for Params {
 
 impl Params {
     pub fn close_row(&mut self) {
-        self.off.push(self.key.len() as u32);
+        self.off.push(self.key.len() as u64);
     }
 
-    pub fn row(&self, i: u32) -> Span {
-        Span {
+    pub fn row(&self, i: u32) -> Slots {
+        Slots {
             start: self.off[i as usize],
             end: self.off[i as usize + 1],
         }
     }
 
     fn extend_remapped(&mut self, other: &Params, table: &[u32]) {
-        extend_offsets(&mut self.off, &other.off, self.key.len() as u32);
+        extend_offsets(&mut self.off, &other.off, self.key.len() as u64);
         self.key.extend(other.key.iter().map(|&k| remap(k, table)));
         self.val.extend(other.val.iter().map(|&v| remap(v, table)));
     }
@@ -138,7 +156,7 @@ impl Params {
     }
 
     fn heap_bytes(&self) -> usize {
-        (self.off.capacity() + self.key.capacity() + self.val.capacity()) * 4
+        self.off.capacity() * 8 + (self.key.capacity() + self.val.capacity()) * 4
     }
 }
 
@@ -147,7 +165,7 @@ pub struct InstCols {
     pub name: Vec<u32>,
     pub kind: Vec<u8>,
     pub def_name: Vec<u32>,
-    pub conn_off: Vec<u32>,
+    pub conn_off: Vec<u64>,
     pub net: Vec<u32>,
     pub params: Params,
 }
@@ -164,8 +182,8 @@ impl InstCols {
         self.name.len() as u32
     }
 
-    pub fn conns(&self, i: u32) -> Span {
-        Span {
+    pub fn conns(&self, i: u32) -> Slots {
+        Slots {
             start: self.conn_off[i as usize],
             end: self.conn_off[i as usize + 1],
         }
@@ -175,7 +193,7 @@ impl InstCols {
         self.name.push(name);
         self.kind.push(kind as u8);
         self.def_name.push(def_name);
-        self.conn_off.push(self.net.len() as u32);
+        self.conn_off.push(self.net.len() as u64);
         self.params.close_row();
     }
 
@@ -188,19 +206,20 @@ impl InstCols {
         self.params.truncate_rows();
     }
 
-    pub fn extend_remapped(&mut self, other: &InstCols, table: &[u32]) -> Span {
+    pub fn extend_remapped(&mut self, other: &InstCols, table: &[u32]) -> Rows {
         let start = self.len();
         self.name.extend(other.name.iter().map(|&n| remap(n, table)));
         self.kind.extend_from_slice(&other.kind);
         self.def_name.extend(other.def_name.iter().map(|&n| remap(n, table)));
-        extend_offsets(&mut self.conn_off, &other.conn_off, self.net.len() as u32);
+        extend_offsets(&mut self.conn_off, &other.conn_off, self.net.len() as u64);
         self.net.extend(other.net.iter().map(|&n| remap(n, table)));
         self.params.extend_remapped(&other.params, table);
-        Span { start, end: self.len() }
+        Rows { start, end: self.len() }
     }
 
     pub fn heap_bytes(&self) -> usize {
-        (self.name.capacity() + self.def_name.capacity() + self.conn_off.capacity() + self.net.capacity()) * 4
+        (self.name.capacity() + self.def_name.capacity() + self.net.capacity()) * 4
+            + self.conn_off.capacity() * 8
             + self.kind.capacity()
             + self.params.heap_bytes()
     }
@@ -230,15 +249,42 @@ impl ModelCols {
         self.params.truncate_rows();
     }
 
-    pub fn extend_remapped(&mut self, other: &ModelCols, table: &[u32]) -> Span {
+    pub fn extend_remapped(&mut self, other: &ModelCols, table: &[u32]) -> Rows {
         let start = self.len();
         self.name.extend(other.name.iter().map(|&n| remap(n, table)));
         self.base_type.extend(other.base_type.iter().map(|&n| remap(n, table)));
         self.params.extend_remapped(&other.params, table);
-        Span { start, end: self.len() }
+        Rows { start, end: self.len() }
     }
 
     pub fn heap_bytes(&self) -> usize {
         (self.name.capacity() + self.base_type.capacity()) * 4 + self.params.heap_bytes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_exhausted_only_past_the_sentinel() {
+        assert!(check_ids("names", NONE as usize - 1, 1).is_ok());
+        let err = check_ids("names", NONE as usize, 1).expect_err("must not wrap");
+        assert!(err.to_string().contains("names"));
+    }
+
+    #[test]
+    fn offsets_extend_past_u32() {
+        let mut off = vec![0, u32::MAX as u64];
+        extend_offsets(&mut off, &[0, 2, 5], u32::MAX as u64);
+        assert_eq!(off[2..], [u32::MAX as u64 + 2, u32::MAX as u64 + 5]);
+        assert_eq!(
+            Slots {
+                start: off[2],
+                end: off[3]
+            }
+            .len(),
+            3
+        );
     }
 }

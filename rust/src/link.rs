@@ -1,6 +1,6 @@
 //! Tree-shaking linker: resolves definitions, assigns formal ports, orders macros.
 
-use crate::columns::{Kind, Span};
+use crate::columns::Kind;
 use crate::compile::{CellRef, Store};
 use crate::interner::NONE;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -9,6 +9,10 @@ pub const TAG_NONE: u8 = 0;
 pub const TAG_MACRO: u8 = 1;
 pub const TAG_MODEL: u8 = 2;
 pub const TAG_BUILTIN: u8 = 3;
+
+/// Port names of the builtin primitives; the store interns them up front so
+/// linking never adds names.
+pub const FORMAL_PORTS: [&str; 6] = ["a", "b", "d", "g", "s", "k"];
 
 #[derive(Clone, Copy)]
 enum Def {
@@ -135,7 +139,7 @@ impl Linker<'_> {
     }
 
     fn assign_ports(&mut self, inst: u32, ports: &[u32]) {
-        let conns: Span = self.store.insts.conns(inst);
+        let conns = self.store.insts.conns(inst);
         if conns.len() != ports.len() {
             return;
         }
@@ -239,10 +243,7 @@ pub fn link(store: &mut Store) {
     store.def_tag = vec![TAG_NONE; store.insts.len() as usize];
     store.def_idx = vec![NONE; store.insts.len() as usize];
     store.top_insts = top_instances(store);
-    let port_ids = ["a", "b", "d", "g", "s", "k"]
-        .into_iter()
-        .map(|p| (p, store.names.intern(p)))
-        .collect();
+    let port_ids = FORMAL_PORTS.into_iter().map(|p| (p, store.names.intern(p))).collect();
     let seeds = if store.top_insts.is_empty() {
         seed_macros(store)
     } else {
