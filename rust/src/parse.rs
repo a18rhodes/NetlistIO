@@ -5,7 +5,12 @@
 
 use crate::columns::{InstCols, Kind, ModelCols};
 use crate::interner::{Interner, NONE};
+use smallvec::SmallVec;
 use std::borrow::Cow;
+
+/// Sized so that typical device lines stay on the stack.
+type Tokens<'a> = SmallVec<[&'a str; 24]>;
+type Pairs<'a> = SmallVec<[(&'a str, &'a str); 16]>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Directive {
@@ -19,6 +24,8 @@ pub struct Chunk {
     pub insts: InstCols,
     pub models: ModelCols,
     pub includes: Vec<Directive>,
+    /// Normalized text of the current line, reused to avoid an allocation per line.
+    scratch: String,
 }
 
 fn decode(raw: &[u8]) -> Cow<'_, str> {
@@ -63,6 +70,7 @@ pub fn parse_region(data: &[u8], at_file_start: bool) -> Chunk {
         insts: InstCols::new(),
         models: ModelCols::default(),
         includes: Vec::new(),
+        scratch: String::new(),
     };
     let mut acc = Accumulator {
         buf: String::with_capacity(256),
@@ -96,24 +104,17 @@ pub fn parse_region(data: &[u8], at_file_start: bool) -> Chunk {
     chunk
 }
 
-fn normalize_equals(s: &str) -> Cow<'_, str> {
-    if !s.contains('=') {
-        return Cow::Borrowed(s);
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '=' {
-            out.push(c);
-            continue;
-        }
+/// Copies ``s`` into ``out`` with whitespace around every ``=`` removed.
+fn normalize_equals(s: &str, out: &mut String) {
+    out.clear();
+    let mut rest = s;
+    while let Some(at) = rest.find('=') {
+        out.push_str(&rest[..at]);
         out.truncate(out.trim_end().len());
         out.push('=');
-        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-            chars.next();
-        }
+        rest = rest[at + 1..].trim_start();
     }
-    Cow::Owned(out)
+    out.push_str(rest);
 }
 
 fn is_value(token: &str) -> bool {
@@ -242,7 +243,7 @@ impl Chunk {
             self.includes.push(d);
             return;
         }
-        self.try_instance(line);
+        self.with_normalized(line, Self::push_instance_line);
     }
 
     fn try_subckt(&mut self, line: &str) -> bool {
@@ -276,14 +277,21 @@ impl Chunk {
         let ty_end = ty.as_ptr() as usize - line.as_ptr() as usize + ty.len();
         let params_str = line[ty_end..].trim_start();
         let (name, ty) = (self.intern(name), self.intern(ty));
-        self.push_model_params(params_str);
+        self.with_normalized(params_str, Self::push_model_params);
         self.models.push(name, ty);
         true
     }
 
-    fn push_model_params(&mut self, params_str: &str) {
+    fn with_normalized(&mut self, line: &str, parse: fn(&mut Self, &str)) {
+        let mut scratch = std::mem::take(&mut self.scratch);
+        normalize_equals(line, &mut scratch);
+        parse(self, &scratch);
+        self.scratch = scratch;
+    }
+
+    fn push_model_params(&mut self, params: &str) {
         let mut pairs: Vec<(u32, u32)> = Vec::new();
-        for token in normalize_equals(params_str).split_whitespace() {
+        for token in params.split_whitespace() {
             let (k, v) = token.split_once('=').unwrap_or((token, "true"));
             let (k, v) = (self.names.intern(k), self.names.intern(v));
             match pairs.iter_mut().find(|(pk, _)| *pk == k) {
@@ -297,9 +305,8 @@ impl Chunk {
         }
     }
 
-    fn try_instance(&mut self, line: &str) {
-        let norm = normalize_equals(line);
-        let mut tokens: Vec<&str> = norm.split_whitespace().collect();
+    fn push_instance_line(&mut self, line: &str) {
+        let mut tokens: Tokens = line.split_whitespace().collect();
         if tokens.len() < 2 {
             return;
         }
@@ -307,11 +314,11 @@ impl Chunk {
             return;
         };
         let name = tokens.remove(0);
-        let mut pairs: Vec<(&str, &str)> = Vec::new();
+        let mut pairs = Pairs::new();
         if kind.is_passive() && tokens.last().is_some_and(|t| is_value(t)) {
             pairs.push(("value", tokens.pop().unwrap_or_default()));
         }
-        let mut explicit: Vec<(&str, &str)> = Vec::new();
+        let mut explicit = Pairs::new();
         tokens.retain(|t| match t.split_once('=') {
             Some(kv) => {
                 explicit.push(kv);
@@ -319,7 +326,7 @@ impl Chunk {
             }
             None => true,
         });
-        let mut seen: Vec<&str> = Vec::new();
+        let mut seen = Tokens::new();
         for (k, v) in explicit {
             if seen.contains(&k) {
                 continue;
@@ -439,7 +446,15 @@ mod tests {
 
     #[test]
     fn normalize_equals_collapses_spacing() {
-        assert_eq!(normalize_equals("w = 1u  l= 2u"), "w=1u  l=2u");
-        assert!(matches!(normalize_equals("a b"), Cow::Borrowed(_)));
+        let mut out = String::from("stale");
+        for (raw, expected) in [
+            ("w = 1u  l= 2u", "w=1u  l=2u"),
+            ("a b", "a b"),
+            ("= = x", "==x"),
+            ("k\t=", "k="),
+        ] {
+            normalize_equals(raw, &mut out);
+            assert_eq!(out, expected);
+        }
     }
 }

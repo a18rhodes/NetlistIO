@@ -103,9 +103,7 @@ impl Store {
 
     fn merge(&mut self, chunk: Chunk, continues: bool) -> Result<()> {
         self.check_capacity(&chunk)?;
-        let table: Vec<u32> = (0..chunk.names.len() as u32)
-            .map(|i| self.names.intern(chunk.names.resolve(i)))
-            .collect();
+        let table = self.names.absorb(&chunk.names);
         let insts = self.insts.extend_remapped(&chunk.insts, &table);
         let models = self.models.extend_remapped(&chunk.models, &table);
         match chunk.macro_def {

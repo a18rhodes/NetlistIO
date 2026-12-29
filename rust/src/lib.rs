@@ -35,6 +35,7 @@ fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> erro
     let pool = builder.build()?;
     let mut store = compile::compile(&path, &pool, region_limit)?;
     link::link(&mut store);
+    store.names.release_table();
     Ok(store)
 }
 
