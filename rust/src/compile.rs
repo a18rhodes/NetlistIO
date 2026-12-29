@@ -1,6 +1,7 @@
 //! Include-graph traversal and chunk merging into the global store.
 
 use crate::columns::{check_ids, InstCols, Kind, ModelCols, Rows, Slots};
+use crate::error::{AtPath, ReadError, Result};
 use crate::interner::Interner;
 use crate::link::FORMAL_PORTS;
 use crate::parse::{parse_region, Chunk, Directive};
@@ -9,7 +10,6 @@ use rayon::prelude::*;
 use rayon::ThreadPool;
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
-use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
@@ -53,6 +53,8 @@ pub struct Store {
     pub used_prims: Vec<Kind>,
     pub top_insts: Vec<u32>,
     pub errors: LinkErrors,
+    /// Includes and library sections that were skipped because they do not exist.
+    pub warnings: Vec<String>,
 }
 
 impl Store {
@@ -76,6 +78,7 @@ impl Store {
             used_prims: Vec::new(),
             top_insts: Vec::new(),
             errors: LinkErrors::default(),
+            warnings: Vec::new(),
         }
     }
 
@@ -91,14 +94,14 @@ impl Store {
             + self.top_insts.capacity() * 4
     }
 
-    fn check_capacity(&self, chunk: &Chunk) -> io::Result<()> {
+    fn check_capacity(&self, chunk: &Chunk) -> Result<()> {
         check_ids("names", self.names.len(), chunk.names.len())?;
         check_ids("instances", self.insts.name.len(), chunk.insts.name.len())?;
         check_ids("models", self.models.name.len(), chunk.models.name.len())?;
         check_ids("subcircuits", self.macros.len(), 1)
     }
 
-    fn merge(&mut self, chunk: Chunk, continues: bool) -> io::Result<()> {
+    fn merge(&mut self, chunk: Chunk, continues: bool) -> Result<()> {
         self.check_capacity(&chunk)?;
         let table: Vec<u32> = (0..chunk.names.len() as u32)
             .map(|i| self.names.intern(chunk.names.resolve(i)))
@@ -188,14 +191,16 @@ struct Compiler<'a> {
     store: Store,
 }
 
-fn read_region(path: &Path, region: Region) -> io::Result<Chunk> {
+fn read_region(path: &Path, region: Region) -> Result<Chunk> {
     let len = region.end - region.start;
     if len > MAX_REGION_BYTES {
         let message = format!("{}: region of {len} bytes exceeds {MAX_REGION_BYTES}", path.display());
-        return Err(io::Error::other(message));
+        return Err(ReadError::TooLarge(message));
     }
     let mut buf = vec![0u8; len as usize];
-    File::open(path)?.read_exact_at(&mut buf, region.start)?;
+    File::open(path)
+        .and_then(|file| file.read_exact_at(&mut buf, region.start))
+        .at(path)?;
     Ok(parse_region(&buf, region.start == 0))
 }
 
@@ -214,10 +219,10 @@ impl Compiler<'_> {
         }
     }
 
-    fn parse_regions(&mut self, path: &Path, regions: &[Region]) -> io::Result<Vec<Directive>> {
+    fn parse_regions(&mut self, path: &Path, regions: &[Region]) -> Result<Vec<Directive>> {
         let mut includes = Vec::new();
         for batch in regions.chunks(MERGE_BATCH) {
-            let chunks: Vec<io::Result<Chunk>> = self
+            let chunks: Vec<Result<Chunk>> = self
                 .pool
                 .install(|| batch.par_iter().map(|&r| read_region(path, r)).collect());
             for (chunk, region) in chunks.into_iter().zip(batch) {
@@ -229,11 +234,11 @@ impl Compiler<'_> {
         Ok(includes)
     }
 
-    fn process(&mut self, req: &Request) -> io::Result<Vec<Directive>> {
+    fn process(&mut self, req: &Request) -> Result<Vec<Directive>> {
         match req.section {
             Some(region) => self.parse_regions(&req.path, &[region]),
             None => {
-                let regions = scan(&req.path, self.region_limit)?;
+                let regions = scan(&req.path, self.region_limit).at(&req.path)?;
                 self.parse_regions(&req.path, &regions)
             }
         }
@@ -252,18 +257,30 @@ impl Compiler<'_> {
             .and_then(|c| c.canonicalize().ok())
     }
 
-    fn handle_directive(&mut self, directive: Directive, base_dir: &Path) -> io::Result<()> {
-        let (file, section) = match &directive {
-            Directive::Include { path, .. } => (path.as_str(), None),
-            Directive::Lib { path, section } => (path.as_str(), section.as_deref()),
+    fn warn(&mut self, message: String) {
+        self.store.warnings.push(message);
+    }
+
+    fn handle_directive(&mut self, directive: Directive, context: &Path) -> Result<()> {
+        let (file, section, strict) = match &directive {
+            Directive::Include { path, strict } => (path.as_str(), None, *strict),
+            Directive::Lib { path, section } => (path.as_str(), section.as_deref(), true),
         };
+        let base_dir = context.parent().unwrap_or(Path::new("/"));
         let Some(path) = self.resolve_path(file, base_dir) else {
+            if strict {
+                let context = context.display();
+                self.warn(format!("Could not resolve include '{file}' in {context}"));
+            }
             return Ok(());
         };
         let section = match section {
-            Some(name) => match find_section(&path, name)? {
+            Some(name) => match find_section(&path, name).at(&path)? {
                 Some(region) => Some(region),
-                None => return Ok(()),
+                None => {
+                    self.warn(format!("Section '{name}' not found in {file}"));
+                    return Ok(());
+                }
             },
             None => None,
         };
@@ -271,16 +288,15 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    fn run(mut self) -> io::Result<Store> {
+    fn run(mut self) -> Result<Store> {
         self.enqueue(Request {
             path: self.root.clone(),
             section: None,
         });
         while let Some(req) = self.queue.pop_front() {
             let includes = self.process(&req)?;
-            let base_dir = req.path.parent().unwrap_or(Path::new("/")).to_path_buf();
             for directive in includes {
-                self.handle_directive(directive, &base_dir)?;
+                self.handle_directive(directive, &req.path)?;
             }
         }
         Ok(self.store)
@@ -290,8 +306,8 @@ impl Compiler<'_> {
 /// Parses the root file and everything it includes into one store.
 ///
 /// Regions larger than ``region_limit`` bytes are parsed as several pieces.
-pub fn compile(root: &Path, pool: &ThreadPool, region_limit: u64) -> io::Result<Store> {
-    let root = root.canonicalize()?;
+pub fn compile(root: &Path, pool: &ThreadPool, region_limit: u64) -> Result<Store> {
+    let root = root.canonicalize().at(root)?;
     let name = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

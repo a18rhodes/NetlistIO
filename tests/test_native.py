@@ -2,6 +2,7 @@
 
 # pylint: disable=missing-class-docstring,missing-function-docstring,redefined-outer-name
 
+import errno
 import logging
 import sys
 import weakref
@@ -137,9 +138,33 @@ class TestReaderErrors:
             NativeSpiceReader().read(write_netlist("* t\nX1 a b missing\n"))
         assert "undefined=1" in caplog.text
 
-    def test_missing_file_raises_oserror(self, tmp_path):
-        with pytest.raises(OSError):
+    def test_missing_file_names_the_path(self, tmp_path):
+        with pytest.raises(FileNotFoundError) as excinfo:
             NativeSpiceReader().read(tmp_path / "absent.sp")
+        assert excinfo.value.errno == errno.ENOENT
+        assert Path(excinfo.value.filename) == tmp_path / "absent.sp"
+
+    def test_unreadable_include_names_the_included_path(self, write_netlist, tmp_path):
+        (tmp_path / "models").mkdir()
+        with pytest.raises(IsADirectoryError) as excinfo:
+            NativeSpiceReader().read(write_netlist('* t\n.include "models"\n'))
+        assert Path(excinfo.value.filename).name == "models"
+
+    @pytest.mark.parametrize(
+        "directive",
+        ['.include "gone.sp"', '.lib "gone.lib" tt', '.lib "corners.lib" ss', "[!gone.sp]", "[?gone.sp]"],
+    )
+    def test_skipped_includes_warn_like_the_python_reader(self, directive, write_netlist, caplog):
+        write_netlist("* corners\n.lib tt\n.endl\n", "corners.lib")
+        path = write_netlist(f"* t\n{directive}\nR1 a b 1k\n")
+        messages = []
+        for reader in (SpiceReader(), NativeSpiceReader()):
+            caplog.clear()
+            with caplog.at_level(logging.WARNING, logger="netlistio.ingestor"):
+                reader.read(path, num_workers=1)
+            messages.append(caplog.messages[:])
+        assert messages[0] == messages[1]
+        assert bool(messages[0]) is (directive != "[?gone.sp]")
 
     def test_missing_extension_has_build_hint(self, monkeypatch):
         monkeypatch.setitem(sys.modules, "netlistio_core", None)

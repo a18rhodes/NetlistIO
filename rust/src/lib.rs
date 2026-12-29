@@ -6,6 +6,7 @@
 
 mod columns;
 mod compile;
+mod error;
 mod interner;
 mod link;
 mod parse;
@@ -14,7 +15,6 @@ mod scan;
 use columns::Kind;
 use compile::Store;
 use interner::NONE;
-use pyo3::exceptions::PyIOError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::collections::hash_map::DefaultHasher;
@@ -27,12 +27,12 @@ const DEFAULT_REGION_LIMIT: u64 = 8 << 20;
 
 type ModelInfo<'a> = (&'a str, &'a str, HashMap<&'a str, &'a str>);
 
-fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> std::io::Result<Store> {
+fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> error::Result<Store> {
     let mut builder = rayon::ThreadPoolBuilder::new();
     if let Some(n) = threads {
         builder = builder.num_threads(n);
     }
-    let pool = builder.build().map_err(std::io::Error::other)?;
+    let pool = builder.build()?;
     let mut store = compile::compile(&path, &pool, region_limit)?;
     link::link(&mut store);
     Ok(store)
@@ -155,6 +155,12 @@ impl Netlist {
             ("duplicate", e.duplicate),
             ("cycle", e.cycle as usize),
         ])
+    }
+
+    /// Includes and library sections that were skipped because they do not exist.
+    #[getter]
+    fn warnings(&self) -> Vec<String> {
+        self.store.warnings.clone()
     }
 
     /// Bytes allocated by the store's columns and name table.
@@ -365,13 +371,13 @@ impl Instance {
 /// :param num_threads: Worker threads for region parsing (default: all cores).
 /// :param max_region_bytes: Regions larger than this are parsed as several pieces.
 /// :return: The linked netlist.
+/// :raises OSError: If a file cannot be read; ``filename`` names it.
+/// :raises OverflowError: If the netlist exceeds the store's id space.
 #[pyfunction]
 #[pyo3(signature = (path, num_threads=None, max_region_bytes=None))]
 fn read(py: Python<'_>, path: PathBuf, num_threads: Option<usize>, max_region_bytes: Option<u64>) -> PyResult<Netlist> {
     let limit = max_region_bytes.unwrap_or(DEFAULT_REGION_LIMIT);
-    let store = py
-        .allow_threads(|| build_store(path, num_threads, limit))
-        .map_err(|e| PyIOError::new_err(e.to_string()))?;
+    let store = py.allow_threads(|| build_store(path, num_threads, limit))?;
     Ok(Netlist { store: Arc::new(store) })
 }
 

@@ -1,7 +1,7 @@
 //! Columnar storage for instances and models, shared by chunks and the store.
 
+use crate::error::{ReadError, Result};
 use crate::interner::NONE;
-use std::io;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,11 +93,11 @@ impl<T: Copy + Into<u64>> Span<T> {
 }
 
 /// Fails when adding ``added`` rows to ``used`` would exhaust the ``u32`` id space.
-pub fn check_ids(what: &str, used: usize, added: usize) -> io::Result<()> {
+pub fn check_ids(what: &str, used: usize, added: usize) -> Result<()> {
     if used + added <= NONE as usize {
         return Ok(());
     }
-    Err(io::Error::other(format!(
+    Err(ReadError::TooLarge(format!(
         "netlist too large: more than {NONE} {what} in one store"
     )))
 }
@@ -270,7 +270,7 @@ mod tests {
     fn ids_are_exhausted_only_past_the_sentinel() {
         assert!(check_ids("names", NONE as usize - 1, 1).is_ok());
         let err = check_ids("names", NONE as usize, 1).expect_err("must not wrap");
-        assert!(err.to_string().contains("names"));
+        assert!(matches!(err, ReadError::TooLarge(message) if message.contains("names")));
     }
 
     #[test]

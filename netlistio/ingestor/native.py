@@ -57,9 +57,11 @@ def load_core() -> ModuleType:
         ) from exc
 
 
-def _report_link_errors(errors: dict[str, int]) -> None:
-    """Logs a one-line summary of link problems counted by the native engine."""
-    if problems := {kind: count for kind, count in sorted(errors.items()) if count}:
+def _report_problems(netlist: netlistio_core.Netlist) -> None:
+    """Logs skipped includes and a one-line summary of link problems."""
+    for message in netlist.warnings:
+        _LOGGER.warning("%s", message)
+    if problems := {kind: count for kind, count in sorted(netlist.link_errors.items()) if count}:
         _LOGGER.warning("Linking completed with errors: %s", ", ".join(f"{k}={v}" for k, v in problems.items()))
 
 
@@ -82,9 +84,10 @@ class NativeSpiceReader(NetlistReader):
         :param filepath: Root netlist file.
         :param num_workers: Parser threads (default: all cores).
         :return: A view over the linked native netlist.
+        :raises OSError: If a file cannot be read; ``filename`` names it.
         """
         netlist = load_core().read(str(filepath), num_threads=num_workers)
-        _report_link_errors(netlist.link_errors)
+        _report_problems(netlist)
         return netlist
 
 

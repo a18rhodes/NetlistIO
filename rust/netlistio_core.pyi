@@ -35,6 +35,10 @@ class Netlist:
     def link_errors(self) -> dict[str, int]:
         """Link problem counts: ``undefined``, ``duplicate`` and ``cycle`` (0 or 1)."""
 
+    @property
+    def warnings(self) -> list[str]:
+        """Includes and library sections that were skipped because they do not exist."""
+
     def heap_bytes(self) -> int:
         """Bytes allocated by the store's columns and name table."""
 
@@ -119,5 +123,6 @@ def read(
     :param num_threads: Worker threads for region parsing (default: all cores).
     :param max_region_bytes: Regions larger than this are parsed as several pieces.
     :return: The linked netlist.
-    :raises OSError: If a file cannot be read.
+    :raises OSError: If a file cannot be read; ``filename`` names it.
+    :raises OverflowError: If the netlist exceeds the store's id space.
     """
