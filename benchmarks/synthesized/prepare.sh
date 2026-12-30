@@ -16,7 +16,8 @@ sparse_clone() {
 sparse_clone https://github.com/google/skywater-pdk-libs-sky130_fd_sc_hd sky130_fd_sc_hd '/cells/*/*.spice'
 sparse_clone https://github.com/The-OpenROAD-Project/OpenROAD openroad '/test/sky130hd/sky130_fd_sc_hd__tt_025C_1v80.lib'
 [ -d picorv32/.git ] || git clone --quiet --depth 1 https://github.com/YosysHQ/picorv32 picorv32
-LIBERTY="${WORK_DIR}/openroad/test/sky130hd/sky130_fd_sc_hd__tt_025C_1v80.lib"
+# Relative to WORK_DIR: Yosys splits its script on spaces, so an absolute path could break.
+LIBERTY="openroad/test/sky130hd/sky130_fd_sc_hd__tt_025C_1v80.lib"
 yosys -q -l synth.log -p "
 read_verilog picorv32/picorv32.v
 synth -top picorv32 -flatten

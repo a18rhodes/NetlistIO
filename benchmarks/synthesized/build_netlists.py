@@ -170,8 +170,8 @@ def _cell_nets(library: CellLibrary, cell_type: str, pins: dict[str, str]) -> li
 
 
 def _scoped(prefix: str, net: str) -> str:
-    """Prefixes a net with a hierarchy path unless it is global power."""
-    return net if net in ("VPWR", "VGND") else f"{prefix}/{net}"
+    """Prefixes a net with a hierarchy path unless it is global power or shared by every core."""
+    return net if net in ("VPWR", "VGND") or net in _SHARED_PORTS else f"{prefix}/{net}"
 
 
 def write_library(library: CellLibrary, out: TextIO) -> None:
@@ -284,8 +284,10 @@ def build(library: CellLibrary, core: Core, shape: str, copies: int, out_dir: Pa
     out_dir.mkdir(parents=True, exist_ok=True)
     library_name = "sky130_fd_sc_hd.sp"
     if not (library_path := out_dir / library_name).exists():
-        with library_path.open("w") as out:
+        partial_path = library_path.with_suffix(".partial")
+        with partial_path.open("w") as out:
             write_library(library, out)
+        partial_path.replace(library_path)
     target = out_dir / f"{core.name}_{shape}_x{copies}.sp"
     with target.open("w", buffering=1 << 20) as out:
         if shape == "hier":

@@ -39,7 +39,7 @@ Limitations:
 
 ## Running
 
-Requires `git` and `yosys`; the native engine must be built (`maturin develop --release -m rust/Cargo.toml`).
+Requires `git` and `yosys`; the native engine must be built (`maturin develop --release -m rust/Cargo.toml`). `bench.py` runs only on Linux because it reads memory use from `/proc`.
 
 ```bash
 bash benchmarks/synthesized/prepare.sh            # fetch inputs, synthesize to work/picorv32.json
