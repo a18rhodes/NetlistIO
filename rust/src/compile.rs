@@ -13,7 +13,11 @@ use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
-const MERGE_BATCH: usize = 256;
+/// Parsed regions wait in memory until their batch is merged, so batches are
+/// capped by count, for files of many small cells, and by size, for flat files.
+const BATCH_REGIONS: usize = 256;
+const MIN_BATCH_BYTES: u64 = 64 << 20;
+const BATCH_BYTES_PER_THREAD: u64 = 16 << 20;
 
 /// Ids inside a chunk are ``u32`` and every id consumes at least one input byte,
 /// so a region of this size cannot exhaust them.
@@ -31,11 +35,41 @@ pub enum CellRef {
     Globals { insts: Rows, models: Rows },
 }
 
+/// Occurrences of one kind of link problem, with messages for the first few.
+#[derive(Default, Debug)]
+pub struct Problems {
+    pub count: usize,
+    pub examples: Vec<String>,
+}
+
+impl Problems {
+    const MAX_EXAMPLES: usize = 10;
+
+    pub fn add(&mut self, message: impl FnOnce() -> String) {
+        self.count += 1;
+        if self.examples.len() < Self::MAX_EXAMPLES {
+            self.examples.push(message());
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct LinkErrors {
-    pub undefined: usize,
-    pub duplicate: usize,
-    pub cycle: bool,
+    pub undefined: Problems,
+    pub duplicate: Problems,
+    pub port_mismatch: Problems,
+    pub cycle: Problems,
+}
+
+impl LinkErrors {
+    pub fn by_kind(&self) -> [(&'static str, &Problems); 4] {
+        [
+            ("undefined", &self.undefined),
+            ("duplicate", &self.duplicate),
+            ("port_mismatch", &self.port_mismatch),
+            ("cycle", &self.cycle),
+        ]
+    }
 }
 
 pub struct Store {
@@ -166,17 +200,17 @@ impl Store {
     }
 }
 
+/// A file, or one byte range of it.
+type RequestKey = (PathBuf, Option<(u64, u64)>);
+
 struct Request {
     path: PathBuf,
     section: Option<Region>,
 }
 
 impl Request {
-    fn key(&self) -> (String, u64, i64) {
-        match self.section {
-            Some(r) => (self.path.display().to_string(), r.start, r.end as i64),
-            None => (self.path.display().to_string(), 0, -1),
-        }
+    fn key(&self) -> RequestKey {
+        (self.path.clone(), self.section.map(|r| (r.start, r.end)))
     }
 }
 
@@ -184,8 +218,9 @@ struct Compiler<'a> {
     root: PathBuf,
     pool: &'a ThreadPool,
     region_limit: u64,
+    check_interrupt: &'a dyn Fn() -> Result<()>,
     queue: VecDeque<Request>,
-    visited: HashSet<(String, u64, i64)>,
+    visited: HashSet<RequestKey>,
     store: Store,
 }
 
@@ -200,6 +235,16 @@ fn read_region(path: &Path, region: Region) -> Result<Chunk> {
         .and_then(|file| file.read_exact_at(&mut buf, region.start))
         .at(path)?;
     Ok(parse_region(&buf, region.start == 0))
+}
+
+/// Length of the next batch: as many regions as fit the caps, at least one.
+fn batch_len(regions: &[Region], max_bytes: u64) -> usize {
+    let mut bytes = 0;
+    let fitting = regions.iter().take(BATCH_REGIONS).take_while(|r| {
+        bytes += r.end - r.start;
+        bytes <= max_bytes
+    });
+    fitting.count().max(1)
 }
 
 fn dedupe_into(seen: &mut Vec<Directive>, new: Vec<Directive>) {
@@ -217,9 +262,13 @@ impl Compiler<'_> {
         }
     }
 
-    fn parse_regions(&mut self, path: &Path, regions: &[Region]) -> Result<Vec<Directive>> {
+    fn parse_regions(&mut self, path: &Path, mut regions: &[Region]) -> Result<Vec<Directive>> {
         let mut includes = Vec::new();
-        for batch in regions.chunks(MERGE_BATCH) {
+        let max_bytes = MIN_BATCH_BYTES.max(BATCH_BYTES_PER_THREAD * self.pool.current_num_threads() as u64);
+        while !regions.is_empty() {
+            (self.check_interrupt)()?;
+            let (batch, rest) = regions.split_at(batch_len(regions, max_bytes));
+            regions = rest;
             let chunks: Vec<Result<Chunk>> = self
                 .pool
                 .install(|| batch.par_iter().map(|&r| read_region(path, r)).collect());
@@ -242,17 +291,13 @@ impl Compiler<'_> {
         }
     }
 
+    /// Finds an included file; canonical paths keep one file from loading twice
+    /// when it is spelled in different ways.
     fn resolve_path(&self, filename: &str, base_dir: &Path) -> Option<PathBuf> {
-        let p = Path::new(filename);
-        if p.is_absolute() && p.exists() {
-            return Some(p.to_path_buf());
-        }
         let root_dir = self.root.parent().unwrap_or(Path::new("/"));
         [base_dir, root_dir]
             .iter()
-            .map(|dir| dir.join(filename))
-            .find(|c| c.exists())
-            .and_then(|c| c.canonicalize().ok())
+            .find_map(|dir| dir.join(filename).canonicalize().ok())
     }
 
     fn warn(&mut self, message: String) {
@@ -304,7 +349,13 @@ impl Compiler<'_> {
 /// Parses the root file and everything it includes into one store.
 ///
 /// Regions larger than ``region_limit`` bytes are parsed as several pieces.
-pub fn compile(root: &Path, pool: &ThreadPool, region_limit: u64) -> Result<Store> {
+/// ``check_interrupt`` runs between batches and can abort the read.
+pub fn compile(
+    root: &Path,
+    pool: &ThreadPool,
+    region_limit: u64,
+    check_interrupt: &dyn Fn() -> Result<()>,
+) -> Result<Store> {
     let root = root.canonicalize().at(root)?;
     let name = root
         .file_name()
@@ -315,9 +366,36 @@ pub fn compile(root: &Path, pool: &ThreadPool, region_limit: u64) -> Result<Stor
         root,
         pool,
         region_limit,
+        check_interrupt,
         queue: VecDeque::new(),
         visited: HashSet::new(),
         store,
     }
     .run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn regions(count: usize, len: u64) -> Vec<Region> {
+        let region = Region {
+            start: 0,
+            end: len,
+            continues: false,
+        };
+        vec![region; count]
+    }
+
+    #[test]
+    fn batches_are_capped_by_count_and_by_size() {
+        assert_eq!(batch_len(&regions(1000, 10), 1 << 20), BATCH_REGIONS);
+        assert_eq!(batch_len(&regions(1000, 1 << 18), 1 << 20), 4);
+        assert_eq!(batch_len(&regions(3, 10), 1 << 20), 3);
+    }
+
+    #[test]
+    fn an_oversized_region_still_makes_progress() {
+        assert_eq!(batch_len(&regions(2, 1 << 30), 1 << 20), 1);
+    }
 }

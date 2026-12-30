@@ -33,11 +33,11 @@ class Netlist:
 
     @property
     def link_errors(self) -> dict[str, int]:
-        """Link problem counts: ``undefined``, ``duplicate`` and ``cycle`` (0 or 1)."""
+        """Link problem counts: ``undefined``, ``duplicate``, ``port_mismatch`` and ``cycle``."""
 
     @property
     def warnings(self) -> list[str]:
-        """Includes and library sections that were skipped because they do not exist."""
+        """Messages for every skipped include and the first few link problems of each kind."""
 
     def heap_bytes(self) -> int:
         """Bytes allocated by the store's columns and name table."""

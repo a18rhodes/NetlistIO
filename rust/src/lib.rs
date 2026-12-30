@@ -12,7 +12,7 @@ mod link;
 mod parse;
 mod scan;
 
-use columns::Kind;
+use columns::{Kind, Params};
 use compile::Store;
 use interner::NONE;
 use pyo3::prelude::*;
@@ -25,7 +25,11 @@ use std::sync::Arc;
 
 const DEFAULT_REGION_LIMIT: u64 = 8 << 20;
 
-type ModelInfo<'a> = (&'a str, &'a str, HashMap<&'a str, &'a str>);
+type ModelInfo<'a, 'py> = (&'a str, &'a str, Bound<'py, PyDict>);
+
+fn check_signals() -> error::Result<()> {
+    Python::with_gil(|py| py.check_signals()).map_err(error::ReadError::Interrupted)
+}
 
 fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> error::Result<Store> {
     let mut builder = rayon::ThreadPoolBuilder::new();
@@ -33,7 +37,7 @@ fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> erro
         builder = builder.num_threads(n);
     }
     let pool = builder.build()?;
-    let mut store = compile::compile(&path, &pool, region_limit)?;
+    let mut store = compile::compile(&path, &pool, region_limit, &check_signals)?;
     link::link(&mut store);
     store.names.release_table();
     Ok(store)
@@ -43,24 +47,23 @@ fn opt_name(store: &Store, id: u32) -> Option<&str> {
     (id != NONE).then(|| store.names.resolve(id))
 }
 
-fn model_info(store: &Store, idx: u32) -> ModelInfo<'_> {
-    let m = &store.models;
-    let params = m
-        .params
-        .row(idx)
-        .iter()
-        .map(|i| {
-            (
-                store.names.resolve(m.params.key[i as usize]),
-                store.names.resolve(m.params.val[i as usize]),
-            )
-        })
-        .collect();
-    (
-        store.names.resolve(m.name[idx as usize]),
-        store.names.resolve(m.base_type[idx as usize]),
-        params,
-    )
+/// Parameters of one row, in the order they were written.
+fn params_dict<'py>(py: Python<'py>, store: &Store, params: &Params, row: u32) -> PyResult<Bound<'py, PyDict>> {
+    let out = PyDict::new(py);
+    for i in params.row(row).iter() {
+        let (key, value) = (params.key[i as usize], params.val[i as usize]);
+        out.set_item(store.names.resolve(key), store.names.resolve(value))?;
+    }
+    Ok(out)
+}
+
+fn model_info<'a, 'py>(py: Python<'py>, store: &'a Store, idx: u32) -> PyResult<ModelInfo<'a, 'py>> {
+    let models = &store.models;
+    Ok((
+        store.names.resolve(models.name[idx as usize]),
+        store.names.resolve(models.base_type[idx as usize]),
+        params_dict(py, store, &models.params, idx)?,
+    ))
 }
 
 fn view_hash(store: &Arc<Store>, id: u32) -> u64 {
@@ -147,21 +150,19 @@ impl Netlist {
         self.store.used_prims.iter().map(|k| k.primitive_name()).collect()
     }
 
-    /// Link problem counts: ``undefined``, ``duplicate`` and ``cycle`` (0 or 1).
+    /// Link problem counts: ``undefined``, ``duplicate``, ``port_mismatch`` and ``cycle``.
     #[getter]
     fn link_errors(&self) -> HashMap<&'static str, usize> {
-        let e = &self.store.errors;
-        HashMap::from([
-            ("undefined", e.undefined),
-            ("duplicate", e.duplicate),
-            ("cycle", e.cycle as usize),
-        ])
+        let by_kind = self.store.errors.by_kind();
+        by_kind.map(|(kind, problems)| (kind, problems.count)).into()
     }
 
-    /// Includes and library sections that were skipped because they do not exist.
+    /// Messages for every skipped include and the first few link problems of each kind.
     #[getter]
     fn warnings(&self) -> Vec<String> {
-        self.store.warnings.clone()
+        let by_kind = self.store.errors.by_kind();
+        let examples = by_kind.iter().flat_map(|(_, problems)| &problems.examples);
+        self.store.warnings.iter().chain(examples).cloned().collect()
     }
 
     /// Bytes allocated by the store's columns and name table.
@@ -227,8 +228,9 @@ impl Macro {
 
     /// Local ``.model`` cards as ``(name, base_type, params)`` tuples.
     #[getter]
-    fn models(&self) -> Vec<ModelInfo<'_>> {
-        self.def().models.iter().map(|i| model_info(&self.store, i)).collect()
+    fn models<'py>(&self, py: Python<'py>) -> PyResult<Vec<ModelInfo<'_, 'py>>> {
+        let rows = self.def().models.iter();
+        rows.map(|i| model_info(py, &self.store, i)).collect()
     }
 
     /// Plain-data snapshot for printing and debugging.
@@ -307,9 +309,12 @@ impl Instance {
 
     /// The resolved ``.model`` card as ``(name, base_type, params)``, if any.
     #[getter]
-    fn model(&self) -> Option<ModelInfo<'_>> {
+    fn model<'py>(&self, py: Python<'py>) -> PyResult<Option<ModelInfo<'_, 'py>>> {
         let s = &self.store;
-        (s.def_tag[self.id as usize] == link::TAG_MODEL).then(|| model_info(s, s.def_idx[self.id as usize]))
+        let is_model = s.def_tag[self.id as usize] == link::TAG_MODEL;
+        is_model
+            .then(|| model_info(py, s, s.def_idx[self.id as usize]))
+            .transpose()
     }
 
     /// ``(net, port)`` pairs; ``port`` is ``None`` when the port count did not match.
@@ -330,13 +335,8 @@ impl Instance {
 
     /// Instance parameters as written (``key=value``).
     #[getter]
-    fn params(&self) -> HashMap<&str, &str> {
-        let s = &self.store;
-        let p = &s.insts.params;
-        p.row(self.id)
-            .iter()
-            .map(|i| (s.names.resolve(p.key[i as usize]), s.names.resolve(p.val[i as usize])))
-            .collect()
+    fn params<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        params_dict(py, &self.store, &self.store.insts.params, self.id)
     }
 
     /// Plain-data snapshot for printing and debugging.
@@ -346,7 +346,7 @@ impl Instance {
         out.set_item("kind", self.element().primitive_name())?;
         out.set_item("definition", self.definition())?;
         out.set_item("nets", self.nets())?;
-        out.set_item("params", self.params())?;
+        out.set_item("params", self.params(py)?)?;
         Ok(out)
     }
 

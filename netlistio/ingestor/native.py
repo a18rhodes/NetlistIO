@@ -9,8 +9,11 @@ model so the rest of NetlistIO works unchanged.
 
 from __future__ import annotations
 
+import gc
 import importlib
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -58,11 +61,28 @@ def load_core() -> ModuleType:
 
 
 def _report_problems(netlist: netlistio_core.Netlist) -> None:
-    """Logs skipped includes and a one-line summary of link problems."""
+    """Logs each native warning and a one-line summary of link problems."""
     for message in netlist.warnings:
         _LOGGER.warning("%s", message)
     if problems := {kind: count for kind, count in sorted(netlist.link_errors.items()) if count}:
         _LOGGER.warning("Linking completed with errors: %s", ", ".join(f"{k}={v}" for k, v in problems.items()))
+
+
+@contextmanager
+def _gc_paused() -> Iterator[None]:
+    """
+    Pauses cyclic garbage collection, restoring the caller's setting afterwards.
+
+    Building many long-lived objects makes the collector rescan all of them
+    repeatedly without ever finding garbage.
+    """
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 class NativeSpiceReader(NetlistReader):
@@ -157,4 +177,5 @@ def materialize(netlist: netlistio_core.Netlist) -> SpiceNetlist:
     :param netlist: A netlist returned by ``netlistio_core.read``.
     :return: An equivalent :class:`SpiceNetlist`.
     """
-    return _Materializer(netlist).build()
+    with _gc_paused():
+        return _Materializer(netlist).build()

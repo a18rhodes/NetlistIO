@@ -13,6 +13,8 @@ pub enum ReadError {
     Io { path: PathBuf, source: io::Error },
     /// The netlist exceeds a limit of the store.
     TooLarge(String),
+    /// Python asked to stop, for example on Ctrl-C.
+    Interrupted(PyErr),
     /// The parser threads could not be started.
     Threads(rayon::ThreadPoolBuildError),
 }
@@ -55,6 +57,7 @@ impl From<ReadError> for PyErr {
         match error {
             ReadError::Io { path, source } => os_error(path, source),
             ReadError::TooLarge(message) => PyOverflowError::new_err(message),
+            ReadError::Interrupted(error) => error,
             ReadError::Threads(source) => PyRuntimeError::new_err(source.to_string()),
         }
     }

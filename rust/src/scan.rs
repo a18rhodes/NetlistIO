@@ -46,10 +46,11 @@ fn is_ends(line: &[u8]) -> bool {
 }
 
 /// True when the line opens a new logical line, so a cut before it cannot
-/// separate a statement from its ``+`` continuations.
+/// separate a statement from its ``+`` continuations. Lines opening with a
+/// non-ASCII byte never qualify: the parser may strip it and find a ``+``.
 fn starts_logical_line(line: &[u8]) -> bool {
     line.get(skip_ws(line, 0))
-        .is_some_and(|b| !matches!(b, b'+' | b'*' | b'$'))
+        .is_some_and(|b| b.is_ascii() && !matches!(b, b'+' | b'*' | b'$'))
 }
 
 struct ScanState {
@@ -247,6 +248,13 @@ mod tests {
             vec![".subckt s a b\n", "R1 a\n* note\n+ b 1\n", "R2 a b 1\n", ".ends\n"]
         );
         assert!(!regions[0].continues && regions[1..].iter().all(|r| r.continues));
+    }
+
+    #[test]
+    fn cuts_avoid_continuations_hidden_by_stripped_bytes() {
+        let path = write_temp("stripped.sp", ".subckt s a b\nX1 a b\n\u{a0}+ c inv\n.ends\n");
+        let regions = scan(&path, 1).expect("scan");
+        assert_eq!(regions.len(), 3);
     }
 
     #[test]

@@ -213,10 +213,10 @@ class Parser:
         work_items = [(str(self.filepath), region, self.chunk_parser_factory) for region in self.scanner]
         all_cells = []
         all_errors = []
-        all_includes = set()
+        all_includes: dict[IncludeDirective, None] = {}
         with multiprocessing.Pool(processes=num_workers) as pool:
-            for result in pool.imap_unordered(_worker_entry_point, work_items):
+            for result in pool.imap(_worker_entry_point, work_items):
                 all_cells.extend(result.cells)
                 all_errors.extend(result.errors)
-                all_includes.update(result.includes)
+                all_includes.update(dict.fromkeys(result.includes))
         return ParseResult(filepath=str(self.filepath), cells=all_cells, errors=all_errors, includes=list(all_includes))

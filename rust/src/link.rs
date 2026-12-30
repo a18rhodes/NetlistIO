@@ -1,7 +1,7 @@
 //! Tree-shaking linker: resolves definitions, assigns formal ports, orders macros.
 
 use crate::columns::Kind;
-use crate::compile::{CellRef, Store};
+use crate::compile::{CellRef, Problems, Store};
 use crate::interner::NONE;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -68,15 +68,16 @@ impl Registry {
     }
 }
 
-fn definitions(store: &Store) -> (Vec<(u32, Def)>, usize) {
+/// Lists definitions in source order; the first one of a name wins.
+fn definitions(store: &Store) -> (Vec<(u32, Def)>, Problems) {
     let mut seen = HashSet::new();
     let mut ordered = Vec::new();
-    let mut duplicates = 0;
+    let mut duplicates = Problems::default();
     let mut add = |name: u32, def: Def| {
         if seen.insert(name) {
             ordered.push((name, def));
         } else {
-            duplicates += 1;
+            duplicates.add(|| format!("Duplicate definition: {}", store.names.resolve(name)));
         }
     };
     for cell in &store.cells {
@@ -102,23 +103,6 @@ fn top_instances(store: &Store) -> Vec<u32> {
         .collect()
 }
 
-fn seed_macros(store: &Store) -> Vec<u32> {
-    let mut order: Vec<u32> = Vec::new();
-    let mut slot: HashMap<u32, usize> = HashMap::new();
-    for cell in &store.cells {
-        let CellRef::Macro(m) = cell else { continue };
-        let name = store.macros[*m as usize].name;
-        match slot.get(&name) {
-            Some(&i) => order[i] = *m,
-            None => {
-                slot.insert(name, order.len());
-                order.push(*m);
-            }
-        }
-    }
-    order
-}
-
 struct Linker<'a> {
     store: &'a mut Store,
     registry: Registry,
@@ -138,9 +122,34 @@ impl Linker<'_> {
         }
     }
 
-    fn assign_ports(&mut self, inst: u32, ports: &[u32]) {
+    fn report_port_mismatch(&mut self, inst: u32, conns: usize, ports: usize, def: Def) {
+        let Store {
+            names,
+            insts,
+            errors,
+            macros,
+            ..
+        } = &mut *self.store;
+        let name = names.resolve(insts.name[inst as usize]);
+        errors.port_mismatch.add(|| match def {
+            Def::Macro(m) => format!(
+                "Port count mismatch on instance '{name}' of '{}': {conns} connection(s) provided, \
+                 {ports} port(s) defined. Formal port mapping skipped.",
+                names.resolve(macros[m as usize].name)
+            ),
+            Def::Builtin(kind) => format!(
+                "Port count mismatch on primitive instance '{name}' ({}): {conns} connection(s), \
+                 {ports} port(s). Formal port mapping skipped.",
+                kind.primitive_name()
+            ),
+            Def::Model(_) => unreachable!("models have no formal ports"),
+        });
+    }
+
+    fn assign_ports(&mut self, inst: u32, ports: &[u32], def: Def) {
         let conns = self.store.insts.conns(inst);
         if conns.len() != ports.len() {
+            self.report_port_mismatch(inst, conns.len(), ports.len(), def);
             return;
         }
         for (c, p) in conns.iter().zip(ports) {
@@ -158,7 +167,13 @@ impl Linker<'_> {
         }
         let found = self.registry.resolve(self.store, name);
         if found.is_none() {
-            self.store.errors.undefined += 1;
+            let Store {
+                names, insts, errors, ..
+            } = &mut *self.store;
+            let (instance, name) = (names.resolve(insts.name[inst as usize]), names.resolve(name));
+            errors
+                .undefined
+                .add(|| format!("Undefined model: {name} (referenced by instance {instance})"));
         }
         found
     }
@@ -185,7 +200,7 @@ impl Linker<'_> {
                     .iter()
                     .map(|p| self.store.macro_ports[p as usize])
                     .collect();
-                self.assign_ports(inst, &ports);
+                self.assign_ports(inst, &ports, Def::Macro(m));
                 self.mark_macro(m);
             }
             Some(Def::Builtin(k)) => {
@@ -193,41 +208,65 @@ impl Linker<'_> {
                     self.used_prims.push(k);
                 }
                 let ports: Vec<u32> = k.ports().iter().map(|p| self.port_ids[p]).collect();
-                self.assign_ports(inst, &ports);
+                self.assign_ports(inst, &ports, Def::Builtin(k));
             }
             Some(Def::Model(_)) | None => {}
         }
     }
 }
 
-fn topo_order(store: &Store, used: &[u32]) -> Option<Vec<u32>> {
+/// Orders macros so dependencies come first, or returns the names along a cycle.
+fn topo_order(store: &Store, used: &[u32]) -> Result<Vec<u32>, Vec<u32>> {
     let pos: HashMap<u32, usize> = used.iter().enumerate().map(|(i, &m)| (m, i)).collect();
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); used.len()];
-    let mut indegree = vec![0usize; used.len()];
-    for (parent, &m) in used.iter().enumerate() {
-        let deps: HashSet<usize> = store.macros[m as usize]
-            .insts
-            .iter()
-            .filter(|&i| store.def_tag[i as usize] == TAG_MACRO)
-            .filter_map(|i| pos.get(&store.def_idx[i as usize]).copied())
-            .collect();
-        for dep in deps {
-            children[dep].push(parent);
-            indegree[parent] += 1;
-        }
+    let deps: Vec<HashSet<usize>> = used
+        .iter()
+        .map(|&m| {
+            store.macros[m as usize]
+                .insts
+                .iter()
+                .filter(|&i| store.def_tag[i as usize] == TAG_MACRO)
+                .filter_map(|i| pos.get(&store.def_idx[i as usize]).copied())
+                .collect()
+        })
+        .collect();
+    let mut parents: Vec<Vec<usize>> = vec![Vec::new(); used.len()];
+    for (parent, deps) in deps.iter().enumerate() {
+        deps.iter().for_each(|&dep| parents[dep].push(parent));
     }
-    let mut ready: VecDeque<usize> = (0..used.len()).filter(|&i| indegree[i] == 0).collect();
+    let mut waiting: Vec<usize> = deps.iter().map(HashSet::len).collect();
+    let mut ready: VecDeque<usize> = (0..used.len()).filter(|&i| waiting[i] == 0).collect();
     let mut order = Vec::with_capacity(used.len());
     while let Some(i) = ready.pop_front() {
         order.push(used[i]);
-        for &c in &children[i] {
-            indegree[c] -= 1;
-            if indegree[c] == 0 {
-                ready.push_back(c);
+        for &parent in &parents[i] {
+            waiting[parent] -= 1;
+            if waiting[parent] == 0 {
+                ready.push_back(parent);
             }
         }
     }
-    (order.len() == used.len()).then_some(order)
+    if order.len() == used.len() {
+        return Ok(order);
+    }
+    let cycle = find_cycle(&deps, &waiting);
+    Err(cycle.iter().map(|&i| store.macros[used[i] as usize].name).collect())
+}
+
+/// Every macro still waiting depends on another one that is, so following those
+/// dependencies must revisit a macro.
+fn find_cycle(deps: &[HashSet<usize>], waiting: &[usize]) -> Vec<usize> {
+    let mut path: Vec<usize> = Vec::new();
+    let mut next = waiting.iter().position(|&w| w > 0);
+    while let Some(i) = next {
+        if let Some(start) = path.iter().position(|&seen| seen == i) {
+            path.drain(..start);
+            path.push(i);
+            break;
+        }
+        path.push(i);
+        next = deps[i].iter().copied().filter(|&d| waiting[d] > 0).min();
+    }
+    path
 }
 
 /// Links the store in place, mirroring ``netlistio.ingestor.linker.link``.
@@ -244,11 +283,11 @@ pub fn link(store: &mut Store) {
     store.def_idx = vec![NONE; store.insts.len() as usize];
     store.top_insts = top_instances(store);
     let port_ids = FORMAL_PORTS.into_iter().map(|p| (p, store.names.intern(p))).collect();
-    let seeds = if store.top_insts.is_empty() {
-        seed_macros(store)
-    } else {
-        Vec::new()
-    };
+    let is_library = store.top_insts.is_empty();
+    let seeds = defs.iter().filter_map(|(_, def)| match def {
+        Def::Macro(m) if is_library => Some(*m),
+        _ => None,
+    });
     let roots = store.top_insts.clone();
     let mut linker = Linker {
         store,
@@ -267,9 +306,11 @@ pub fn link(store: &mut Store) {
     }
     let (used, prims) = (linker.used_macros, linker.used_prims);
     match topo_order(store, &used) {
-        Some(order) => store.used_macros = order,
-        None => {
-            store.errors.cycle = true;
+        Ok(order) => store.used_macros = order,
+        Err(cycle) => {
+            let path: Vec<&str> = cycle.iter().map(|&n| store.names.resolve(n)).collect();
+            let message = format!("Circular dependency detected: {}", path.join(" -> "));
+            store.errors.cycle.add(|| message);
             store.used_macros = used;
         }
     }
