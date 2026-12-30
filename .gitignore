@@ -19,6 +19,7 @@ venv/
 # --- Testing & Code Quality ---
 .pytest_cache/
 .coverage
+.hypothesis/
 htmlcov/
 .mypy_cache/
 .ruff_cache/
