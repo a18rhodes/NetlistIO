@@ -186,7 +186,7 @@ while queue:
         queue += definition.instances
 ```
 
-An `X` instance that resolves to a `.model` card skips the port step, because a card has no ports. Name lookup ignores case. If two definitions have the same name, the first one wins and the duplicate is reported.
+An `X` instance that resolves to a `.model` card skips the port step, because a card has no ports. Name lookup ignores case. If two definitions have the same name, the first one wins and the duplicate is reported. Names that differ only in case are a known exception: the last one wins and nothing is reported.
 
 Linking adds columns next to the existing ones. `def_tag` says what kind of definition was found and `def_idx` says which one. `conn_port` runs parallel to `net`:
 
