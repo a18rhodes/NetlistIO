@@ -88,7 +88,7 @@ view = NativeSpiceReader().read_view("path/to/top.sp")     # stays in the native
 print(view.macros["my_ota"].instances[0].nets)
 ```
 
-`read_view` returns lightweight views (`Netlist`, `Macro`, `Instance`) over the store; `materialize()` converts them to the regular object model when downstream code needs it. Benchmarks against synthesized SKY130 netlists live in [benchmarks/synthesized](benchmarks/synthesized/README.md).
+`read_view` returns lightweight views (`Netlist`, `Macro`, `Instance`) over the store; `materialize()` converts them to the regular object model when downstream code needs it. [docs/native-engine.md](docs/native-engine.md) explains how the engine works for readers who do not know Rust. Benchmarks against synthesized SKY130 netlists live in [benchmarks/synthesized](benchmarks/synthesized/README.md).
 
 ### CLI
 
