@@ -36,12 +36,12 @@ jobs:
           virtualenvs-in-project: true
 
       - name: Install dependencies
-        run: poetry install --with dev
+        run: poetry install --with dev --extras pyg
 
-      - name: Install PyTorch (CPU)
+      - name: Build native engine
         run: |
-          poetry run pip install torch --index-url https://download.pytorch.org/whl/cpu
-          poetry run pip install torch_geometric
+          poetry run pip install "maturin>=1.5,<2"
+          poetry run maturin develop --release -m rust/Cargo.toml
 
       - name: Lint (pylint)
         run: poetry run pylint netlistio tests --fail-under=10
