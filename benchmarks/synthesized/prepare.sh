@@ -1,4 +1,8 @@
 #!/bin/bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 # Fetches the SKY130 hd cell library and picorv32, then synthesizes picorv32
 # to sky130_fd_sc_hd cells with Yosys. Outputs land in ${WORK_DIR:-./work}.
 set -euo pipefail

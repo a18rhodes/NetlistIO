@@ -118,4 +118,8 @@ Use `-v` / `-vv` for verbose logging, `-q` to suppress warnings.
 
 ## License
 
-Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Mozilla Public License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+You can use NetlistIO anywhere, including inside commercial and closed-source tools. If you distribute a modified version of its files, those files must stay available under the same license.
+
+Version 0.2.0 and earlier were released under Apache 2.0 and stay under it. The circuits in `tests/fixtures/align/` come from ALIGN-public and are also Apache 2.0.
