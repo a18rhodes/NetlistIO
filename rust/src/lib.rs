@@ -28,7 +28,7 @@ const DEFAULT_REGION_LIMIT: u64 = 8 << 20;
 type ModelInfo<'a, 'py> = (&'a str, &'a str, Bound<'py, PyDict>);
 
 fn check_signals() -> error::Result<()> {
-    Python::with_gil(|py| py.check_signals()).map_err(error::ReadError::Interrupted)
+    Python::attach(|py| py.check_signals()).map_err(error::ReadError::Interrupted)
 }
 
 fn build_store(path: PathBuf, threads: Option<usize>, region_limit: u64) -> error::Result<Store> {
@@ -245,7 +245,7 @@ impl Macro {
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
         other
-            .downcast::<Self>()
+            .cast::<Self>()
             .is_ok_and(|o| Arc::ptr_eq(&self.store, &o.get().store) && self.id == o.get().id)
     }
 
@@ -352,7 +352,7 @@ impl Instance {
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
         other
-            .downcast::<Self>()
+            .cast::<Self>()
             .is_ok_and(|o| Arc::ptr_eq(&self.store, &o.get().store) && self.id == o.get().id)
     }
 
@@ -378,7 +378,7 @@ impl Instance {
 #[pyo3(signature = (path, num_threads=None, max_region_bytes=None))]
 fn read(py: Python<'_>, path: PathBuf, num_threads: Option<usize>, max_region_bytes: Option<u64>) -> PyResult<Netlist> {
     let limit = max_region_bytes.unwrap_or(DEFAULT_REGION_LIMIT);
-    let store = py.allow_threads(|| build_store(path, num_threads, limit))?;
+    let store = py.detach(|| build_store(path, num_threads, limit))?;
     Ok(Netlist { store: Arc::new(store) })
 }
 

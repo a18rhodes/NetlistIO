@@ -1,12 +1,10 @@
 name: Dependabot auto-merge
 
-# pull_request_target runs in the base-branch context, giving the
-# GITHUB_TOKEN write permissions even for Dependabot PRs. Safe here
-# because we never check out or execute PR code.
-# The github.repository guard is required when using pull_request_target
-# to prevent a malicious fork from triggering this in your repo's context.
+# GitHub blocks pull_request_target on public repositories by default, so this
+# uses pull_request. The permissions block below grants the write access that
+# Dependabot runs do not get by default.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
