@@ -1,6 +1,316 @@
 # CHANGELOG
 
 
+## v0.2.0 (2026-12-31)
+
+### Chores
+
+- Clean up formatting ([#28](https://github.com/a18rhodes/NetlistIO/pull/28),
+  [`f928836`](https://github.com/a18rhodes/NetlistIO/commit/f928836072cb720f3bc01d74e18a7f16acd3d654))
+
+- **deps**: Bump aiohttp from 3.14.3 to 3.14.4
+  ([#37](https://github.com/a18rhodes/NetlistIO/pull/37),
+  [`4030e09`](https://github.com/a18rhodes/NetlistIO/commit/4030e09deba66e04ab5e750038a699a7887215d4))
+
+--- updated-dependencies: - dependency-name: aiohttp dependency-version: 3.14.4
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump certifi from 2026.5.20 to 2026.10.19
+  ([#39](https://github.com/a18rhodes/NetlistIO/pull/39),
+  [`06c123e`](https://github.com/a18rhodes/NetlistIO/commit/06c123e506f744713c1b60c5601956082a1d4136))
+
+Bumps [certifi](https://github.com/certifi/python-certifi) from 2026.5.20 to 2026.10.19. -
+  [Commits](https://github.com/certifi/python-certifi/compare/2026.05.20...2026.10.19)
+
+--- updated-dependencies: - dependency-name: certifi dependency-version: 2026.10.19
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump filelock from 4.0.1 to 4.2.1
+  ([#43](https://github.com/a18rhodes/NetlistIO/pull/43),
+  [`5edb94d`](https://github.com/a18rhodes/NetlistIO/commit/5edb94d5165f76aec02a518bc5ba19d2df6e6fb4))
+
+Bumps [filelock](https://github.com/tox-dev/filelock) from 4.0.1 to 4.2.1. - [Release
+  notes](https://github.com/tox-dev/filelock/releases) -
+  [Changelog](https://github.com/tox-dev/filelock/blob/main/docs/changelog.rst) -
+  [Commits](https://github.com/tox-dev/filelock/compare/4.0.1...4.2.1)
+
+--- updated-dependencies: - dependency-name: filelock dependency-version: 4.2.1
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump filelock from 4.2.1 to 4.3.0
+  ([#49](https://github.com/a18rhodes/NetlistIO/pull/49),
+  [`113bb87`](https://github.com/a18rhodes/NetlistIO/commit/113bb873ef7f50e4aa84f38410105b9e9e7811dd))
+
+Bumps [filelock](https://github.com/tox-dev/filelock) from 4.2.1 to 4.3.0. - [Release
+  notes](https://github.com/tox-dev/filelock/releases) -
+  [Changelog](https://github.com/tox-dev/filelock/blob/main/docs/changelog.rst) -
+  [Commits](https://github.com/tox-dev/filelock/compare/4.2.1...4.3.0)
+
+--- updated-dependencies: - dependency-name: filelock dependency-version: 4.3.0
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump multidict from 6.9.0 to 6.9.1
+  ([#35](https://github.com/a18rhodes/NetlistIO/pull/35),
+  [`b2d5b03`](https://github.com/a18rhodes/NetlistIO/commit/b2d5b03f31da9f33bb4a829524e17be48ff25603))
+
+Bumps [multidict](https://github.com/aio-libs/multidict) from 6.9.0 to 6.9.1. - [Release
+  notes](https://github.com/aio-libs/multidict/releases) -
+  [Changelog](https://github.com/aio-libs/multidict/blob/master/CHANGES.rst) -
+  [Commits](https://github.com/aio-libs/multidict/compare/v6.9.0...v6.9.1)
+
+--- updated-dependencies: - dependency-name: multidict dependency-version: 6.9.1
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump pillow from 12.3.0 to 13.0.0
+  ([#40](https://github.com/a18rhodes/NetlistIO/pull/40),
+  [`d265311`](https://github.com/a18rhodes/NetlistIO/commit/d2653113a6630eabd972c536019b2f15b5ee616b))
+
+Bumps [pillow](https://github.com/python-pillow/Pillow) from 12.3.0 to 13.0.0. - [Release
+  notes](https://github.com/python-pillow/Pillow/releases) -
+  [Changelog](https://github.com/python-pillow/Pillow/blob/main/CHANGES.rst) -
+  [Commits](https://github.com/python-pillow/Pillow/compare/12.3.0...13.0.0)
+
+--- updated-dependencies: - dependency-name: pillow dependency-version: 13.0.0
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump setuptools from 83.0.0 to 84.1.0
+  ([#47](https://github.com/a18rhodes/NetlistIO/pull/47),
+  [`41dd504`](https://github.com/a18rhodes/NetlistIO/commit/41dd504dcb2127cbec8c3acfbbe06f50494b826e))
+
+Bumps [setuptools](https://github.com/pypa/setuptools) from 83.0.0 to 84.1.0. - [Release
+  notes](https://github.com/pypa/setuptools/releases) -
+  [Changelog](https://github.com/pypa/setuptools/blob/main/NEWS.rst) -
+  [Commits](https://github.com/pypa/setuptools/compare/v83.0.0...v84.1.0)
+
+--- updated-dependencies: - dependency-name: setuptools dependency-version: 84.1.0
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps**: Bump urllib3 from 2.7.0 to 2.8.0 ([#36](https://github.com/a18rhodes/NetlistIO/pull/36),
+  [`1e3f354`](https://github.com/a18rhodes/NetlistIO/commit/1e3f3546186a7617623e1e30c46353efbbbb7857))
+
+Bumps [urllib3](https://github.com/urllib3/urllib3) from 2.7.0 to 2.8.0. - [Release
+  notes](https://github.com/urllib3/urllib3/releases) -
+  [Changelog](https://github.com/urllib3/urllib3/blob/main/CHANGES.rst) -
+  [Commits](https://github.com/urllib3/urllib3/compare/2.7.0...2.8.0)
+
+--- updated-dependencies: - dependency-name: urllib3 dependency-version: 2.8.0
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump black from 26.5.1 to 26.10.1
+  ([#42](https://github.com/a18rhodes/NetlistIO/pull/42),
+  [`b138338`](https://github.com/a18rhodes/NetlistIO/commit/b13833834be4fde010494cfa061b8b6e332eec4d))
+
+Bumps [black](https://github.com/psf/black) from 26.5.1 to 26.10.1. - [Release
+  notes](https://github.com/psf/black/releases) -
+  [Changelog](https://github.com/psf/black/blob/main/CHANGES.md) -
+  [Commits](https://github.com/psf/black/compare/26.5.1...26.10.1)
+
+--- updated-dependencies: - dependency-name: black dependency-version: 26.10.1
+
+dependency-type: direct:development ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump gitpython from 3.1.59 to 3.1.62
+  ([#33](https://github.com/a18rhodes/NetlistIO/pull/33),
+  [`5df5aeb`](https://github.com/a18rhodes/NetlistIO/commit/5df5aebe38d5277e3720a698a5724846408728e2))
+
+Bumps [gitpython](https://github.com/gitpython-developers/GitPython) from 3.1.59 to 3.1.62. -
+  [Release notes](https://github.com/gitpython-developers/GitPython/releases) -
+  [Changelog](https://github.com/gitpython-developers/GitPython/blob/main/CHANGES) -
+  [Commits](https://github.com/gitpython-developers/GitPython/compare/3.1.59...3.1.62)
+
+--- updated-dependencies: - dependency-name: gitpython dependency-version: 3.1.62
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump gitpython from 3.1.62 to 3.2.1
+  ([#41](https://github.com/a18rhodes/NetlistIO/pull/41),
+  [`8008b26`](https://github.com/a18rhodes/NetlistIO/commit/8008b26b773d2de2b8306ae9161632ca508525ec))
+
+Bumps [gitpython](https://github.com/gitpython-developers/GitPython) from 3.1.62 to 3.2.1. -
+  [Release notes](https://github.com/gitpython-developers/GitPython/releases) -
+  [Changelog](https://github.com/gitpython-developers/GitPython/blob/main/doc/source/changes.rst) -
+  [Commits](https://github.com/gitpython-developers/GitPython/compare/3.1.62...3.2.1)
+
+--- updated-dependencies: - dependency-name: gitpython dependency-version: 3.2.1
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump mistune from 3.3.3 to 3.3.4
+  ([#50](https://github.com/a18rhodes/NetlistIO/pull/50),
+  [`dbc10be`](https://github.com/a18rhodes/NetlistIO/commit/dbc10be1dabd0b88030ce49190573c50199ad3dc))
+
+Bumps [mistune](https://github.com/lepture/mistune) from 3.3.3 to 3.3.4. - [Release
+  notes](https://github.com/lepture/mistune/releases) -
+  [Changelog](https://github.com/lepture/mistune/blob/main/docs/changes.rst) -
+  [Commits](https://github.com/lepture/mistune/compare/v3.3.3...v3.3.4)
+
+--- updated-dependencies: - dependency-name: mistune dependency-version: 3.3.4
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump nbconvert from 7.17.1 to 7.17.2
+  ([#46](https://github.com/a18rhodes/NetlistIO/pull/46),
+  [`61300f0`](https://github.com/a18rhodes/NetlistIO/commit/61300f0934237ef1ed991c5e97d9314a47f946d7))
+
+Bumps [nbconvert](https://github.com/jupyter/nbconvert) from 7.17.1 to 7.17.2. - [Release
+  notes](https://github.com/jupyter/nbconvert/releases) -
+  [Changelog](https://github.com/jupyter/nbconvert/blob/main/CHANGELOG.md) -
+  [Commits](https://github.com/jupyter/nbconvert/compare/v7.17.1...v7.17.2)
+
+--- updated-dependencies: - dependency-name: nbconvert dependency-version: 7.17.2
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump notebook from 7.5.6 to 7.6.3
+  ([#31](https://github.com/a18rhodes/NetlistIO/pull/31),
+  [`f5d3eb9`](https://github.com/a18rhodes/NetlistIO/commit/f5d3eb9aa412a23a949dfaf14ad4d6d910e8cebb))
+
+Bumps [notebook](https://github.com/jupyter/notebook) from 7.5.6 to 7.6.3. - [Release
+  notes](https://github.com/jupyter/notebook/releases) -
+  [Changelog](https://github.com/jupyter/notebook/blob/@jupyter-notebook/tree@7.6.3/CHANGELOG.md) -
+  [Commits](https://github.com/jupyter/notebook/compare/@jupyter-notebook/tree@7.5.6...@jupyter-notebook/tree@7.6.3)
+
+--- updated-dependencies: - dependency-name: notebook dependency-version: 7.6.3
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump pylint from 4.0.4 to 4.0.9
+  ([#45](https://github.com/a18rhodes/NetlistIO/pull/45),
+  [`8779ee0`](https://github.com/a18rhodes/NetlistIO/commit/8779ee006a0ca7c758ac8e27f5b555444d492eb6))
+
+Bumps [pylint](https://github.com/pylint-dev/pylint) from 4.0.4 to 4.0.9. - [Release
+  notes](https://github.com/pylint-dev/pylint/releases) -
+  [Commits](https://github.com/pylint-dev/pylint/compare/v4.0.4...v4.0.9)
+
+--- updated-dependencies: - dependency-name: pylint dependency-version: 4.0.9
+
+dependency-type: direct:development ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump tornado from 6.5.8 to 6.5.9
+  ([#34](https://github.com/a18rhodes/NetlistIO/pull/34),
+  [`27e5745`](https://github.com/a18rhodes/NetlistIO/commit/27e5745eba8c8a74a887af1d9df125754e9bf96a))
+
+Bumps [tornado](https://github.com/tornadoweb/tornado) from 6.5.8 to 6.5.9. -
+  [Changelog](https://github.com/tornadoweb/tornado/blob/master/docs/releases.rst) -
+  [Commits](https://github.com/tornadoweb/tornado/compare/v6.5.8...v6.5.9)
+
+--- updated-dependencies: - dependency-name: tornado dependency-version: 6.5.9
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump tornado from 6.5.9 to 6.6
+  ([#44](https://github.com/a18rhodes/NetlistIO/pull/44),
+  [`e47100c`](https://github.com/a18rhodes/NetlistIO/commit/e47100c8b765f7e669b8cdd5f7912312e3954f8b))
+
+Bumps [tornado](https://github.com/tornadoweb/tornado) from 6.5.9 to 6.6. -
+  [Changelog](https://github.com/tornadoweb/tornado/blob/master/docs/releases.rst) -
+  [Commits](https://github.com/tornadoweb/tornado/compare/v6.5.9...v6.6.0)
+
+--- updated-dependencies: - dependency-name: tornado dependency-version: '6.6'
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+- **deps-dev**: Bump tornado from 6.6 to 6.6.1
+  ([#48](https://github.com/a18rhodes/NetlistIO/pull/48),
+  [`6d521f5`](https://github.com/a18rhodes/NetlistIO/commit/6d521f56d573844baeae31d903661b328f091caa))
+
+Bumps [tornado](https://github.com/tornadoweb/tornado) from 6.6 to 6.6.1. -
+  [Changelog](https://github.com/tornadoweb/tornado/blob/master/docs/releases.rst) -
+  [Commits](https://github.com/tornadoweb/tornado/compare/v6.6.0...v6.6.1)
+
+--- updated-dependencies: - dependency-name: tornado dependency-version: 6.6.1
+
+dependency-type: indirect ...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+### Features
+
+- Add optional Rust ingestion engine
+  ([`e9876df`](https://github.com/a18rhodes/NetlistIO/commit/e9876df5c420202db85e821af648d822462400c0))
+
+The Python parser is too slow and memory-hungry for large netlists. The Rust engine is opt-in for
+  now and will replace it.
+
+
 ## v0.1.1 (2026-09-19)
 
 ### Bug Fixes
