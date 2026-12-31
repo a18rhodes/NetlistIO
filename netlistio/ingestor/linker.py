@@ -51,9 +51,7 @@ def link(parse_result: ParseResult, model_registry: ModelRegistry, netlist_class
     # When there are no top-level instances (library-only file), seed the traversal
     # with all defined macros so none are silently dropped by tree-shaking.
     seed_macros = (
-        {}
-        if top_instances
-        else {cell.name: cell for cell in parse_result.cells if isinstance(cell, Macro) and cell.name}
+        {} if top_instances else {name: cell for name, cell in definitions_by_name.items() if isinstance(cell, Macro)}
     )
     used_macros, used_primitives = _tree_shake_and_link(top_instances, seed_macros, model_registry, errors)
     sorted_macros, cycle_errors = _topological_sort(used_macros)

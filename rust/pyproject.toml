@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "netlistio-core"
+version = "0.1.0"
+description = "Native SPICE ingestion engine for NetlistIO"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+
+[tool.maturin]
+features = ["pyo3/extension-module"]
+module-name = "netlistio_core"

@@ -19,6 +19,7 @@ venv/
 # --- Testing & Code Quality ---
 .pytest_cache/
 .coverage
+.hypothesis/
 htmlcov/
 .mypy_cache/
 .ruff_cache/
@@ -38,6 +39,8 @@ htmlcov/
 Thumbs.db
 
 # --- Project Specific (NetlistIO) ---
+rust/target/
+benchmarks/synthesized/work/
 # Ignore massive downloaded test sets (Symbench, BeGAN, etc.)
 tests/data/*
 !tests/data/synthetic/

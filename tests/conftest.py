@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from netlistio.models.spice import Model
+
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
@@ -61,3 +63,48 @@ def _patch_plt_show(monkeypatch):
         monkeypatch.setattr(plt, "show", lambda: None)
     except ImportError:
         pass
+
+
+def _canonical_model(model) -> tuple:
+    return (model.name, model.base_type, sorted(model.params.items()))
+
+
+def _canonical_definition(definition) -> tuple | None:
+    if definition is None:
+        return None
+    detail = _canonical_model(definition) if isinstance(definition, Model) else [p.name for p in definition.ports]
+    return (type(definition).__name__, definition.name, detail)
+
+
+def _canonical_macro(macro) -> dict:
+    return {
+        "ports": [p.name for p in macro.ports],
+        "instances": [_canonical_instance(i) for i in macro.instances],
+        "models": [_canonical_model(c) for c in macro.children if isinstance(c, Model)],
+    }
+
+
+def _canonical_instance(inst) -> tuple:
+    nets = tuple((net, port.name if port else None) for net, port in inst.nets)
+    return (
+        inst.name,
+        _canonical_definition(inst.definition),
+        inst.definition_name,
+        nets,
+        sorted(inst.params.items()),
+    )
+
+
+@pytest.fixture
+def canonical():
+    """Reduces a linked netlist to comparable plain data, for cross-engine parity checks."""
+
+    def _canonical(netlist) -> dict:
+        return {
+            "name": netlist.name,
+            "macros": {name: _canonical_macro(m) for name, m in netlist.macros.items()},
+            "top": [_canonical_instance(i) for i in netlist.top_instances],
+            "primitives": sorted(netlist.primitives),
+        }
+
+    return _canonical

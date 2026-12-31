@@ -161,7 +161,7 @@ class Compiler:
         """Resolve absolute path from filename relative to base or root."""
         p = Path(filename)
         if p.is_absolute() and p.exists():
-            return p
+            return p.resolve()
         for candidate_root in (base_dir, self._root.parent):
             candidate = candidate_root / filename
             if candidate.exists():
