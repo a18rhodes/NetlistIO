@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "netlistio-core"
 version = "0.1.0"
 description = "Native SPICE ingestion engine for NetlistIO"
-license = { text = "Apache-2.0" }
+license = { text = "MPL-2.0" }
 requires-python = ">=3.11"
 
 [tool.maturin]

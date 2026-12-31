@@ -1,3 +1,7 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """End-to-end integration tests against external datasets.
 
 These tests require the vsdsram_sky130 SPICE dataset cloned via scripts/setup_data.sh.
